@@ -1,0 +1,89 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// USUÁRIOS E CLIENTES (ATUALIZADO)
+// ==========================================
+
+model Usuario {
+  id        String   @id @default(uuid())
+  nome      String
+  email     String   @unique
+  senha     String   
+  telefone  String?  
+  role      Role     @default(CLIENTE) // É aqui que a mágica do seu redirecionamento acontece!
+
+  enderecos Endereco[]
+  
+  // Diferenciando as relações de pedidos do usuário
+  pedidosComoCliente Pedido[] @relation("ClientePedidos")
+  pedidosComoMotoboy Pedido[] @relation("MotoboyPedidos")
+  
+  // Relação com as lojas que ele é dono (se ele for DONO_LOJA)
+  lojas              Loja[]   
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// ESTRUTURA DA LOJA E PRODUTOS (ATUALIZADO)
+// ==========================================
+
+model Loja {
+  id            String    @id @default(uuid())
+  nome          String
+  slug          String    @unique
+  telefone      String
+  fotoUrl       String?   
+  lojaAberta    Boolean   @default(false)
+  forçadoManual Boolean?  
+  
+  // LINK COMPLETO COM O DONO: 
+  // O usuário se cadastra primeiro. Depois, a loja é criada apontando para o ID dele.
+  donoId        String
+  dono          Usuario   @relation(fields: [donoId], references: [id], onDelete: Cascade)
+  
+  produtos      Produto[]
+  pedidos       Pedido[]  
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+// ==========================================
+// SISTEMA DE PEDIDOS (VERSÃO FINAL BLINDADA)
+// ==========================================
+
+model Pedido {
+  id              String        @id @default(uuid())
+  status          StatusPedido  @default(PENDENTE)
+  metodoPagamento Pagamento
+  total           Float         
+  taxaEntrega     Float         @default(0.0)
+  trocoPara       Float?        
+  observacao      String?       
+  enderecoPedido  String        
+
+  // O CLIENTE que fez o pedido (Obrigatório)
+  usuarioId       String
+  usuario         Usuario       @relation("ClientePedidos", fields: [usuarioId], references: [id])
+
+  // O MOTOBOY que aceitou a entrega (Opcional, pois o pedido nasce sem motoboy)
+  motoboyId       String?
+  motoboy         Usuario?      @relation("MotoboyPedidos", fields: [motoboyId], references: [id])
+
+  // A LOJA que vai preparar o pedido
+  lojaId          String
+  loja            Loja          @relation(fields: [lojaId], references: [id], onDelete: Cascade)
+
+  itens           ItemPedido[]
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
