@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
 
 export interface Product {
   id: number;
@@ -14,10 +14,10 @@ export interface Pedido {
   id: string;
   itens: Product[];
   total: number;
-  status: "Pendente" | "Preparando" | "Saiu para Entrega" | "Entregue";
+  status: "Pendente" | "Preparando" | "Pronto pra retirada" | "Aceito pelo Entregador" | "A Caminho" | "Entregue";
   horario: string;
-  formaPagamento: string; // 👈 Novo campo
-  trocoPara?: string;     // 👈 Novo campo opcional
+  formaPagamento: string;
+  trocoPara?: string;
 }
 
 interface CartState {
@@ -26,7 +26,7 @@ interface CartState {
   addToCart: (product: Product) => void;
   removeFromCart: (id: number) => void;
   clearCart: () => void;
-  finalizarPedido: (formaPagamento: string, trocoPara?: string) => void; // 👈 Atualizado aqui
+  finalizarPedido: (formaPagamento: string, trocoPara?: string) => void;
   atualizarStatusPedido: (id: string, novoStatus: Pedido["status"]) => void;
 }
 
@@ -54,12 +54,12 @@ export const useCartStore = create<CartState>()(
 
       clearCart: () => set({ cart: [] }),
 
-      finalizarPedido: (formaPagamento, trocoPara) => // 👈 Recebe as informações da tela de carrinho
+      finalizarPedido: (formaPagamento, trocoPara) =>
         set((state) => {
-          if (state.cart.length === 0) return {};
+          if (state.cart.length === 0) return state;
 
           const total = state.cart.reduce((acc, item) => acc + item.price * (item.quantity || 1), 0);
-          const TAXA_ENTREGA = 5.0; // Mantendo o padrão da taxa
+          const TAXA_ENTREGA = 5.0;
 
           const novoPedido: Pedido = {
             id: `#${Math.floor(1000 + Math.random() * 9000)}`,
@@ -85,7 +85,13 @@ export const useCartStore = create<CartState>()(
         })),
     }),
     {
-      name: "juquia-delivery-storage",
+     name: "juquia-delivery-storage",
+      storage: createJSONStorage(() => localStorage),
+      onRehydrateStorage: () => (state) => {
+        if (state) state.pedidosLoja = state.pedidosLoja || [];
+      },
+
+
     }
   )
 );

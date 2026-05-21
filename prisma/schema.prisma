@@ -1,89 +1,86 @@
-datasource db {
-  provider = "postgresql"
-}
+"use client";
 
-generator client {
-  provider = "prisma-client-js"
-}
+import { useState, useEffect } from "react";
+import { useCartStore } from "@/store/cartStore";
+import Link from "next/link";
 
-// ==========================================
-// USUÁRIOS E CLIENTES (ATUALIZADO)
-// ==========================================
+export default function EntregadorPage() {
+  const [isClient, setIsClient] = useState(false);
 
-model Usuario {
-  id        String   @id @default(uuid())
-  nome      String
-  email     String   @unique
-  senha     String   
-  telefone  String?  
-  role      Role     @default(CLIENTE) // É aqui que a mágica do seu redirecionamento acontece!
+  // Forçamos o uso dos dados apenas quando o componente estiver no navegador
+  const pedidos = useCartStore((state) => state.pedidosLoja);
+  const atualizarStatus = useCartStore((state) => state.atualizarStatusPedido);
+  const [isOnline, setIsOnline] = useState(false);
 
-  enderecos Endereco[]
-  
-  // Diferenciando as relações de pedidos do usuário
-  pedidosComoCliente Pedido[] @relation("ClientePedidos")
-  pedidosComoMotoboy Pedido[] @relation("MotoboyPedidos")
-  
-  // Relação com as lojas que ele é dono (se ele for DONO_LOJA)
-  lojas              Loja[]   
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
+  // Se não estiver no cliente, não renderiza nada (evita conflito)
+  if (!isClient) return null;
 
-// ==========================================
-// ESTRUTURA DA LOJA E PRODUTOS (ATUALIZADO)
-// ==========================================
+  // Filtros (agora seguros pois isClient é true)
+  const corridaAtiva = pedidos.find(
+    (p: any) => p.status === "Aceito pelo Entregador" || p.status === "A Caminho"
+  );
 
-model Loja {
-  id            String    @id @default(uuid())
-  nome          String
-  slug          String    @unique
-  telefone      String
-  fotoUrl       String?   
-  lojaAberta    Boolean   @default(false)
-  forçadoManual Boolean?  
-  
-  // LINK COMPLETO COM O DONO: 
-  // O usuário se cadastra primeiro. Depois, a loja é criada apontando para o ID dele.
-  donoId        String
-  dono          Usuario   @relation(fields: [donoId], references: [id], onDelete: Cascade)
-  
-  produtos      Produto[]
-  pedidos       Pedido[]  
-  
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
+  const pedidosVisiveis = corridaAtiva 
+    ? [corridaAtiva] 
+    : pedidos.filter((p: any) => p.status === "Pronto pra retirada");
 
-// ==========================================
-// SISTEMA DE PEDIDOS (VERSÃO FINAL BLINDADA)
-// ==========================================
+  return (
+    <main className="min-h-screen bg-gray-100 p-6">
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-3xl font-bold">Área do Entregador 🛵</h1>
+        <Link href="/comerciante" className="text-sm bg-white px-3 py-1.5 rounded-xl shadow text-gray-600 font-semibold">
+          Ir p/ Painel Loja 🏪
+        </Link>
+      </div>
 
-model Pedido {
-  id              String        @id @default(uuid())
-  status          StatusPedido  @default(PENDENTE)
-  metodoPagamento Pagamento
-  total           Float         
-  taxaEntrega     Float         @default(0.0)
-  trocoPara       Float?        
-  observacao      String?       
-  enderecoPedido  String        
+      <div className="bg-white rounded-3xl p-6 shadow mb-6 text-center">
+        <button 
+          onClick={() => setIsOnline(!isOnline)}
+          className={`w-full p-4 rounded-2xl text-xl font-bold ${isOnline ? "bg-red-500" : "bg-green-600"} text-white`}
+        >
+          {isOnline ? "Ficar Offline 🔴" : "Ficar Online 🟢"}
+        </button>
+      </div>
 
-  // O CLIENTE que fez o pedido (Obrigatório)
-  usuarioId       String
-  usuario         Usuario       @relation("ClientePedidos", fields: [usuarioId], references: [id])
-
-  // O MOTOBOY que aceitou a entrega (Opcional, pois o pedido nasce sem motoboy)
-  motoboyId       String?
-  motoboy         Usuario?      @relation("MotoboyPedidos", fields: [motoboyId], references: [id])
-
-  // A LOJA que vai preparar o pedido
-  lojaId          String
-  loja            Loja          @relation(fields: [lojaId], references: [id], onDelete: Cascade)
-
-  itens           ItemPedido[]
-
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+      {!isOnline ? (
+        <div className="bg-white rounded-3xl p-8 shadow text-center text-gray-400">Fique online para ver pedidos! 💤</div>
+      ) : pedidosVisiveis.length === 0 ? (
+        <div className="bg-white rounded-3xl p-8 shadow text-center text-gray-500">Nenhuma entrega disponível no momento. 🍕⌛</div>
+      ) : (
+        <div className="space-y-4">
+          {pedidosVisiveis.map((p: any) => (
+            <div key={p.id} className="bg-white rounded-3xl p-6 shadow space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-mono text-gray-400">ID: #{p.id}</span>
+                <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-xl text-xs font-black">{p.status}</span>
+              </div>
+              <p className="font-bold text-gray-800">Total: R$ {p.total.toFixed(2)}</p>
+              
+              <div className="pt-2">
+                {p.status === "Pronto pra retirada" && (
+                  <button onClick={() => atualizarStatus(p.id, "Aceito pelo Entregador")} className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl text-sm">
+                    🤝 Aceitar Corrida
+                  </button>
+                )}
+                {p.status === "Aceito pelo Entregador" && (
+                  <button onClick={() => atualizarStatus(p.id, "A Caminho")} className="w-full bg-purple-600 text-white font-bold py-3 rounded-xl text-sm">
+                    📦 Coletei!
+                  </button>
+                )}
+                {p.status === "A Caminho" && (
+                  <button onClick={() => atualizarStatus(p.id, "Entregue")} className="w-full bg-green-600 text-white font-bold py-3 rounded-xl text-sm">
+                    ✓ Finalizar
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </main>
+  );
 }
